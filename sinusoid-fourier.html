@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>杭州四季气温 · 傅里叶分解</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-2:#f5f6f8; --border:#d8dade; --border-2:#bcbfc4;
+    --text:#1c1d1f; --text-2:#5f6166; --text-3:#9a9ca1; --accent:#185fa5;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; padding:32px 20px; background:var(--bg-2);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text); display:flex; justify-content:center;}
+  .wrap{width:100%; max-width:760px; background:var(--bg); border:1px solid var(--border); border-radius:16px; padding:24px 28px;}
+  h1{font-size:18px; font-weight:600; margin:0 0 4px;}
+  .sub{font-size:13px; color:var(--text-2); margin:0 0 12px; line-height:1.7;}
+  svg{width:100%; border:1px solid var(--border); border-radius:12px; background:var(--bg); display:block;}
+  .legend{display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13px; color:var(--text-2); flex-wrap:wrap;}
+  .bar{height:12px; width:180px; border-radius:6px; background:linear-gradient(90deg,#2c6fbb,#7fb3e6,#9fd17a,#f2d27a,#ef8a4b,#d1432d);}
+  .ctrls{display:flex; align-items:center; gap:14px; margin-top:16px; flex-wrap:wrap;}
+  input[type=range]{accent-color:var(--accent); cursor:pointer;}
+  button{font:inherit; font-size:13px; padding:8px 16px; border:1px solid var(--border-2); background:var(--bg); color:var(--text); border-radius:8px; cursor:pointer;}
+  button:hover{background:var(--bg-2);} button.primary{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .stat{display:flex; gap:24px; margin-top:14px; flex-wrap:wrap;}
+  .stat div{background:var(--bg-2); border-radius:8px; padding:12px 18px;}
+  .stat .k{font-size:12px; color:var(--text-2);} .stat .v{font-size:22px; font-weight:600; margin-top:2px;}
+  .coeff{margin-top:18px;}
+  .coeff h3{font-size:14px; font-weight:500; margin:0 0 10px; color:var(--text);}
+  .row{display:grid; grid-template-columns:48px 70px 1fr 80px; align-items:center; gap:10px; font-size:13px; padding:5px 0; border-bottom:0.5px solid var(--border);}
+  .row .hd{color:var(--text-3); font-size:12px;}
+  .track{height:14px; background:var(--bg-2); border-radius:7px; overflow:hidden;}
+  .fill{height:100%; background:var(--accent); border-radius:7px;}
+  .foot{font-size:12px; color:var(--text-3); margin-top:18px; line-height:1.8;}
+  .foot b{color:var(--text-2); font-weight:600;}
+  label.chk{font-size:13px; color:var(--text-2); display:flex; align-items:center; gap:6px; cursor:pointer;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>杭州四季气温的傅里叶分解</h1>
+  <p class="sub">真实城市气温不是一条干净的正弦线。这里用<b>离散傅里叶变换</b>把杭州 12 个月真实日均温拆成"<b>多个不同频率正弦波之和</b>"：y = b + Σ Aₖ·sin(ωₖx + φₖ)。拖动"谐波项数 h"看叠加越多、曲线越贴近真实数据点；灰色虚线为只用年波(k=1)的单正弦，可对比"它为什么不够像"。</p>
+
+  <svg id="plot" viewBox="0 0 680 400" aria-label="杭州气温傅里叶重建"></svg>
+
+  <div class="legend">
+    <span>气温：冷</span><span class="bar"></span><span>暖</span>
+    <span style="margin-left:auto;">● 真实月均温　— 傅里叶重建曲线　- - 单正弦(k=1)对比</span>
+  </div>
+
+  <div class="ctrls">
+    <span style="font-size:13px;color:var(--text-2);">谐波项数 h =</span>
+    <input id="H" type="range" min="0" max="6" step="1" value="1" style="width:220px;">
+    <span id="vH" style="font-weight:600;">1</span>
+    <button id="play" class="primary">▶ 逐谐波叠加</button>
+    <label class="chk"><input id="cmp" type="checkbox" checked> 对比单正弦</label>
+  </div>
+
+  <div class="stat">
+    <div><div class="k">当前叠加项数 h</div><div class="v" id="sH">1</div></div>
+    <div><div class="k">拟合误差 RMSE</div><div class="v" id="sErr">0.74℃</div></div>
+    <div><div class="k">年均温 b</div><div class="v" id="sB">17.5℃</div></div>
+  </div>
+
+  <div class="coeff">
+    <h3>各谐波系数（振幅越大越重要）</h3>
+    <div class="row"><span class="hd">谐波</span><span class="hd">周期</span><span class="hd">振幅占比</span><span class="hd" style="text-align:right;">A (℃)</span></div>
+    <div id="coeffRows"></div>
+  </div>
+
+  <p class="foot">
+    <b>读图要点：</b>① <b>k=1（年周期，A≈11.6℃）</b>一柱擎天，就是"单正弦"那一条，已能抓住冬冷夏热的总趋势；② <b>k=2（半年周期，A≈0.77℃）</b>是主要的"非正弦修正"——它让曲线不对称，对应"春季回暖快、秋季降温慢"这类真实特征；③④⑤⑥ 是更高频的细节，振幅都很小。③ 叠加到 h=6 时 RMSE=0，曲线精确穿过全部 12 个真实点——但高频项多是在拟合逐月抖动，教学上一般看前 2~3 项就够了。
+  </p>
+</div>
+
+<script>
+(function(){
+  // —— 杭州真实逐月日均温 (℃，Jan..Dec) 与傅里叶系数 ——
+  const data=[5.0,7.0,11.1,17.0,22.0,25.0,29.3,28.7,24.5,19.3,13.3,7.4];
+  const b=17.467;
+  const coeffs=[
+    {k:1,A:11.649,phi:4.5916,period:12.0},
+    {k:2,A:0.7688,phi:-0.8287,period:6.0},
+    {k:3,A:0.4738,phi:4.0267,period:4.0},
+    {k:4,A:0.4702,phi:0.4005,period:3.0},
+    {k:5,A:0.2241,phi:4.5029,period:2.4},
+    {k:6,A:0.0667,phi:1.5708,period:2.0}
+  ];
+
+  const svg=document.getElementById('plot');
+  const NS='http://www.w3.org/2000/svg';
+  const W=680,H=400, mL=52,mR=16,mT=46,mB=44;
+  const x0=mL,x1=W-mR,y0=mT,y1=H-mB;
+  const tLo=-5,tHi=40, cLo=-5,cHi=40;
+  const monthW=(x1-x0)/12, sy=(y1-y0)/(tHi-tLo);
+  function X(m){return x0+m*monthW;}
+  function Y(t){return y0+(tHi-t)*sy;}
+  function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+  function tempColor(t){const c=Math.max(cLo,Math.min(cHi,t));const f=(c-cLo)/(cHi-cLo);return 'hsl('+(220-f*210).toFixed(0)+',65%,50%)';}
+
+  function recon(m,h){
+    let v=b; const lim=h<6?h:6;
+    for(let i=0;i<lim;i++){const c=coeffs[i]; v+=c.A*Math.sin(2*Math.PI*c.k*m/12+c.phi);}
+    return v;
+  }
+  function rmse(h){let e=0;for(let n=0;n<12;n++){const d=recon(n,h)-data[n];e+=d*d;}return Math.sqrt(e/12);}
+
+  // 季节背景带
+  const seasons=[{n:'冬',s:0,e:2,col:'#9ec8f0'},{n:'春',s:2,e:5,col:'#bfe3a8'},
+                 {n:'夏',s:5,e:8,col:'#f3c0a0'},{n:'秋',s:8,e:11,col:'#f0dca0'},{n:'冬',s:11,e:12,col:'#9ec8f0'}];
+  seasons.forEach(s=>{
+    svg.appendChild(el('rect',{x:X(s.s),y:y0,width:X(s.e)-X(s.s),height:y1-y0,fill:s.col,opacity:0.16}));
+    const lab=el('text',{x:(X(s.s)+X(s.e))/2,y:y0+18,fill:'#5f6166','font-size':13,'font-weight':'500','text-anchor':'middle'});lab.textContent=s.n;svg.appendChild(lab);
+  });
+  for(let t=tLo;t<=tHi;t+=10){
+    svg.appendChild(el('line',{x1:x0,y1:Y(t),x2:x1,y2:Y(t),stroke:'#ececef','stroke-width':0.5}));
+    const lab=el('text',{x:x0-8,y:Y(t)+4,fill:'#9a9ca1','font-size':11,'text-anchor':'end'});lab.textContent=t+'℃';svg.appendChild(lab);
+  }
+  const months=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  for(let m=0;m<12;m++){const lab=el('text',{x:X(m)+monthW/2,y:y1+18,fill:'#9a9ca1','font-size':11,'text-anchor':'middle'});lab.textContent=months[m];svg.appendChild(lab);}
+  svg.appendChild(el('line',{x1:x0,y1:y1,x2:x1,y2:y1,stroke:'#b5b8bd','stroke-width':1}));
+
+  const dyn=el('g',{});svg.appendChild(dyn);
+  const cmpLine=el('path',{fill:'none',stroke:'#9a9ca1','stroke-width':1.6,'stroke-dasharray':'5 4',opacity:0.9});svg.appendChild(cmpLine);
+  // 真实数据点
+  for(let n=0;n<12;n++){
+    svg.appendChild(el('circle',{cx:X(n),cy:Y(data[n]),r:4.5,fill:tempColor(data[n]),stroke:'#fff','stroke-width':1.5}));
+  }
+
+  const Hslider=document.getElementById('H'), cmpChk=document.getElementById('cmp');
+  function draw(){
+    const h=+Hslider.value; dyn.innerHTML='';
+    let prevX=x0, prevY=Y(recon(0,h));
+    for(let px=x0;px<=x1;px+=2){
+      const m=(px-x0)/monthW, t=recon(m,h), yy=Y(t);
+      dyn.appendChild(el('line',{x1:prevX,y1:prevY,x2:px,y2:yy,stroke:tempColor(t),'stroke-width':3.2,'stroke-linecap':'round'}));
+      prevX=px; prevY=yy;
+    }
+    if(cmpChk.checked){
+      let d='';
+      for(let px=x0;px<=x1;px+=2){const m=(px-x0)/monthW; d+=(px===x0?'M':'L')+px.toFixed(1)+','+Y(recon(m,1)).toFixed(1)+' ';}
+      cmpLine.setAttribute('d',d); cmpLine.style.display='';
+    } else cmpLine.style.display='none';
+    document.getElementById('vH').textContent=h;
+    document.getElementById('sH').textContent=h;
+    document.getElementById('sErr').textContent=rmse(h).toFixed(2)+'℃';
+  }
+  Hslider.addEventListener('input',draw);
+  cmpChk.addEventListener('change',draw);
+
+  // 系数表
+  const maxA=coeffs[0].A;
+  const rows=document.getElementById('coeffRows');
+  coeffs.forEach(c=>{
+    const r=document.createElement('div');r.className='row';
+    r.innerHTML='<span>k='+c.k+'</span><span>'+c.period+'月</span>'+
+      '<div class="track"><div class="fill" style="width:'+(c.A/maxA*100).toFixed(1)+'%"></div></div>'+
+      '<span style="text-align:right;font-weight:600;">'+c.A.toFixed(2)+'</span>';
+    rows.appendChild(r);
+  });
+  document.getElementById('sB').textContent=b.toFixed(1)+'℃';
+
+  // 逐谐波叠加动画
+  let playing=false, timer=null;
+  const playBtn=document.getElementById('play');
+  playBtn.addEventListener('click',()=>{
+    if(playing){clearInterval(timer);playing=false;playBtn.textContent='▶ 逐谐波叠加';return;}
+    playing=true;playBtn.textContent='⏸ 暂停';Hslider.value=0;draw();
+    timer=setInterval(()=>{
+      let h=+Hslider.value; if(h>=6){clearInterval(timer);playing=false;playBtn.textContent='▶ 逐谐波叠加';return;}
+      Hslider.value=h+1; draw();
+    },1100);
+  });
+
+  draw();
+})();
+</script>
+</body>
+</html>
