@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>四季气温正弦曲线 · 动画演示</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-2:#f5f6f8; --border:#d8dade; --border-2:#bcbfc4;
+    --text:#1c1d1f; --text-2:#5f6166; --text-3:#9a9ca1; --accent:#185fa5;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:32px 20px; background:var(--bg-2);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text); display:flex; justify-content:center;
+  }
+  .wrap{width:100%; max-width:720px; background:var(--bg); border:1px solid var(--border); border-radius:16px; padding:24px 28px;}
+  h1{font-size:18px; font-weight:600; margin:0 0 4px;}
+  .sub{font-size:13px; color:var(--text-2); margin:0 0 14px; line-height:1.6;}
+  .eq{font-family:"SF Mono",Consolas,Menlo,monospace; font-size:14px; color:var(--accent); background:#e6f1fb; padding:6px 12px; border-radius:8px; display:inline-block;}
+  svg{width:100%; border:1px solid var(--border); border-radius:12px; background:var(--bg); display:block;}
+
+  .legend{display:flex; align-items:center; gap:10px; margin-top:14px; font-size:13px; color:var(--text-2);}
+  .bar{height:12px; width:200px; border-radius:6px; background:linear-gradient(90deg,#2c6fbb,#7fb3e6,#9fd17a,#f2d27a,#ef8a4b,#d1432d);}
+
+  .readout{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px;}
+  .ro{background:var(--bg-2); border-radius:8px; padding:14px; text-align:center;}
+  .ro .k{font-size:13px; color:var(--text-2);}
+  .ro .v{font-size:26px; font-weight:600; margin-top:4px;}
+
+  .grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px; margin-top:18px;}
+  .ctrl .row{display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;}
+  .ctrl .row .val{font-weight:600;}
+  .ctrl .lab{color:var(--text-2);}
+  input[type=range]{width:100%; accent-color:var(--accent); cursor:pointer;}
+
+  .btns{display:flex; gap:10px; margin-top:18px; flex-wrap:wrap;}
+  button{font:inherit; font-size:13px; padding:8px 16px; border:1px solid var(--border-2); background:var(--bg); color:var(--text); border-radius:8px; cursor:pointer;}
+  button:hover{background:var(--bg-2);}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent);}
+
+  .foot{font-size:12px; color:var(--text-3); margin-top:18px; line-height:1.7;}
+  .foot b{color:var(--text-2); font-weight:600;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>四季气温的正弦曲线 · 动画演示</h1>
+  <p class="sub">点击「播放」，一个光点会沿曲线从 <b>1 月走到 12 月</b>再循环——曲线颜色随气温冷暖变化（蓝冷·红暖），下方实时显示当前月份、季节与气温。可调节 b（整体冷暖）与 A（冬夏反差）。</p>
+
+  <div class="eq" id="eq">15 + 15·sin(…) — 年平均气温 15℃，振幅 15℃</div>
+
+  <svg id="plot" viewBox="0 0 680 400" aria-label="四季气温正弦曲线动画"></svg>
+
+  <div class="legend">
+    <span>气温：冷</span><span class="bar"></span><span>暖</span>
+    <span style="margin-left:auto;">b = 垂直偏移（中轴线）　A = 振幅（季节摆动幅度）　ω = 角频率（疏密/周期）</span>
+  </div>
+
+  <div class="readout">
+    <div class="ro"><div class="k">当前月份</div><div class="v" id="rMonth">1 月</div></div>
+    <div class="ro"><div class="k">当前季节</div><div class="v" id="rSeason" style="color:#185fa5;">冬</div></div>
+    <div class="ro"><div class="k">当前气温</div><div class="v" id="rTemp" style="color:#185fa5;">0℃</div></div>
+  </div>
+
+  <div class="btns">
+    <button id="play" class="primary">▶ 播放</button>
+    <button id="restart">⏮ 回到 1 月</button>
+    <button id="demo1">示例：北京</button>
+    <button id="demo2">示例：昆明</button>
+    <button id="demo3">示例：哈尔滨</button>
+    <button id="demo4">示例：广东</button>
+  </div>
+
+  <div class="grid">
+    <div class="ctrl">
+      <div class="row"><span class="lab">垂直偏移 b · 年平均气温（整体冷暖）</span><span class="val" id="vB">15℃</span></div>
+      <input id="B" type="range" min="-5" max="30" step="0.5" value="15">
+    </div>
+    <div class="ctrl">
+      <div class="row"><span class="lab">振幅 A · 季节摆动幅度（冬夏反差）</span><span class="val" id="vA">15℃</span></div>
+      <input id="A" type="range" min="0" max="25" step="0.5" value="15">
+    </div>
+    <div class="ctrl">
+      <div class="row"><span class="lab">角频率 ω · 疏密 / 周期</span><span class="val" id="vW">0.52（T≈12.0月）</span></div>
+      <input id="OM" type="range" min="0.3" max="1.5" step="0.01" value="0.524">
+    </div>
+  </div>
+
+  <p class="foot">
+    <b>怎么用：</b>播放后光点沿曲线匀速前进=时间流逝；曲线高低=气温，颜色=冷暖。<b>振幅 A</b> 只让曲线上下拉伸（中轴线 b 不动，峰=b+A、谷=b−A），<b>垂直偏移 b</b> 只让整条曲线上下平移（形状不变，整体偏暖或偏冷），<b>角频率 ω</b> 只改变周期疏密（ω 越大曲线越密、T=2π/ω 越短）。拖动滑块即可分别看到这三种现象。对比四城：<b>哈尔滨</b>（b 低、A 大→年均冷、冬极冷夏热）、<b>北京</b>（b 中、A 较大）、<b>广东</b>（b 高、A 小→年均暖、全年温和）、<b>昆明</b>（A 极小→四季如春），可同时看出 b 与 A 的意义。
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg=document.getElementById('plot');
+  const NS='http://www.w3.org/2000/svg';
+  const W=680,H=400, mL=52,mR=16,mT=46,mB=44;
+  const x0=mL,x1=W-mR,y0=mT,y1=H-mB;
+  const tLo=-10,tHi=40, cLo=-10,cHi=40;
+  const monthW=(x1-x0)/12, sy=(y1-y0)/(tHi-tLo);
+  function X(m){return x0+m*monthW;}
+  function Y(t){return y0+(tHi-t)*sy;}
+  function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+
+  function tempColor(t){
+    const c=Math.max(cLo,Math.min(cHi,t));
+    const f=(c-cLo)/(cHi-cLo);
+    return 'hsl('+(220-f*210).toFixed(0)+',65%,50%)';
+  }
+
+  // 季节背景带
+  const seasons=[{n:'冬',s:0,e:2,col:'#9ec8f0'},{n:'春',s:2,e:5,col:'#bfe3a8'},
+                 {n:'夏',s:5,e:8,col:'#f3c0a0'},{n:'秋',s:8,e:11,col:'#f0dca0'},{n:'冬',s:11,e:12,col:'#9ec8f0'}];
+  seasons.forEach(s=>{
+    svg.appendChild(el('rect',{x:X(s.s),y:y0,width:X(s.e)-X(s.s),height:y1-y0,fill:s.col,opacity:0.16}));
+    const lab=el('text',{x:(X(s.s)+X(s.e))/2,y:y0+18,fill:'#5f6166','font-size':13,'font-weight':'500','text-anchor':'middle'});
+    lab.textContent=s.n;svg.appendChild(lab);
+  });
+
+  // 网格与刻度
+  for(let t=tLo;t<=tHi;t+=10){
+    svg.appendChild(el('line',{x1:x0,y1:Y(t),x2:x1,y2:Y(t),stroke:'#ececef','stroke-width':0.5}));
+    const lab=el('text',{x:x0-8,y:Y(t)+4,fill:'#9a9ca1','font-size':11,'text-anchor':'end'});lab.textContent=t+'℃';svg.appendChild(lab);
+  }
+  const months=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  for(let m=0;m<12;m++){const lab=el('text',{x:X(m)+monthW/2,y:y1+18,fill:'#9a9ca1','font-size':11,'text-anchor':'middle'});lab.textContent=months[m];svg.appendChild(lab);}
+  svg.appendChild(el('line',{x1:x0,y1:y1,x2:x1,y2:y1,stroke:'#b5b8bd','stroke-width':1}));
+
+  // defs 箭头
+  const defs=el('defs',{});defs.innerHTML='<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5f5e5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>';
+  svg.appendChild(defs);
+
+  // 中轴线 / 曲线 / 振幅箭头（静态层，随滑块重绘）
+  const midLine=el('line',{stroke:'#a32d2d','stroke-width':1.2,'stroke-dasharray':'5 4'});svg.appendChild(midLine);
+  const midLab=el('text',{fill:'#a32d2d','font-size':12,'text-anchor':'end','font-weight':'500'});svg.appendChild(midLab);
+  const curveG=el('g',{});svg.appendChild(curveG);
+  const aLine=el('line',{stroke:'#5f5e5a','stroke-width':1.3,opacity:0.85,'marker-start':'url(#arr)','marker-end':'url(#arr)'});svg.appendChild(aLine);
+  const aLab=el('text',{fill:'#5f5e5a','font-size':12,'font-weight':'500'});svg.appendChild(aLab);
+  const peakLab=el('text',{fill:'#185fa5','font-size':12,'font-weight':'500','text-anchor':'end'});svg.appendChild(peakLab);
+  const troughLab=el('text',{fill:'#185fa5','font-size':12,'font-weight':'500'});svg.appendChild(troughLab);
+
+  // 动态光标层
+  const cursorG=el('g',{});svg.appendChild(cursorG);
+  const guide=el('line',{stroke:'#5f5e5a','stroke-width':1,'stroke-dasharray':'3 3',opacity:0.6});cursorG.appendChild(guide);
+  const dot=el('circle',{r:6,fill:'#185fa5',stroke:'#fff','stroke-width':2});cursorG.appendChild(dot);
+  const tempTag=el('text',{'font-size':12,'font-weight':'500','text-anchor':'middle'});cursorG.appendChild(tempTag);
+
+  const A=document.getElementById('A'),B=document.getElementById('B'),OM=document.getElementById('OM');
+
+  function drawStatic(){
+    const a=+A.value,b=+B.value,w=+OM.value, phi=Math.PI/2-w*6.5;
+    const yMid=Y(b);
+    midLine.setAttribute('x1',x0);midLine.setAttribute('x2',x1);
+    midLine.setAttribute('y1',yMid);midLine.setAttribute('y2',yMid);
+    midLab.setAttribute('x',x1-4);midLab.setAttribute('y',yMid-8);midLab.textContent='b = 垂直偏移 '+b+'℃（年平均气温）';
+    curveG.innerHTML='';
+    let prevX=x0, prevY=Y(b+a*Math.sin(phi));
+    for(let px=x0+2;px<=x1;px+=2){
+      const m=(px-x0)/monthW, t=b+a*Math.sin(w*m+phi), yy=Y(t);
+      curveG.appendChild(el('line',{x1:prevX,y1:prevY,x2:px,y2:yy,stroke:tempColor(t),'stroke-width':3.2,'stroke-linecap':'round'}));
+      prevX=px; prevY=yy;
+    }
+    const xp=X(6.5), yTop=Y(b+a);
+    aLine.setAttribute('x1',xp);aLine.setAttribute('y1',yMid);aLine.setAttribute('x2',xp);aLine.setAttribute('y2',yTop);
+    aLab.setAttribute('x',xp+6);aLab.setAttribute('y',(yMid+yTop)/2+4);aLab.textContent='A = 振幅 '+a+'℃';
+    let mt=6.5-Math.PI/w; if(mt<0||mt>12) mt=6.5+Math.PI/w;
+    const xb=X(mt), yBot=Y(b-a);
+    peakLab.setAttribute('x',xp-8);peakLab.setAttribute('y',yTop-10);peakLab.textContent='峰 = b+A = '+(b+a)+'℃';
+    troughLab.setAttribute('x',xb+10);troughLab.setAttribute('y',yBot+22);troughLab.textContent='谷 = b−A = '+(b-a)+'℃';
+    document.getElementById('vA').textContent=a+'℃';
+    document.getElementById('vB').textContent=b+'℃';
+    const T=2*Math.PI/w;
+    document.getElementById('vW').textContent=w.toFixed(2)+'（T≈'+T.toFixed(1)+'月）';
+    document.getElementById('eq').textContent='y = '+b+' + '+a+'·sin('+w.toFixed(2)+'x + φ) — 年均 '+b+'℃，振幅 '+a+'℃';
+  }
+  [A,B,OM].forEach(s=>s.addEventListener('input',()=>{drawStatic();updateCursor(progress);}));
+
+  const seasonOf=mi=>([11,0,1].includes(mi)?'冬':[2,3,4].includes(mi)?'春':[5,6,7].includes(mi)?'夏':'秋');
+  const seasonColor={'冬':'#2c6fbb','春':'#3b6d11','夏':'#d1432d','秋':'#ba7517'};
+
+  function updateCursor(p){
+    const a=+A.value,b=+B.value,w=+OM.value, phi=Math.PI/2-w*6.5, m=p%12;
+    const t=b+a*Math.sin(w*m+phi);
+    const cx=X(m), cy=Y(t), col=tempColor(t);
+    dot.setAttribute('cx',cx);dot.setAttribute('cy',cy);dot.setAttribute('fill',col);
+    guide.setAttribute('x1',cx);guide.setAttribute('y1',cy);guide.setAttribute('x2',cx);guide.setAttribute('y2',y1);
+    tempTag.setAttribute('x',cx);tempTag.setAttribute('y',cy-12);tempTag.setAttribute('fill',col);tempTag.textContent=Math.round(t)+'℃';
+    const mi=Math.floor(m)%12;
+    document.getElementById('rMonth').textContent=months[mi];
+    const ssn=seasonOf(mi);
+    const rs=document.getElementById('rSeason');rs.textContent=ssn;rs.style.color=seasonColor[ssn];
+    const rt=document.getElementById('rTemp');rt.textContent=Math.round(t)+'℃';rt.style.color=col;
+  }
+
+  let playing=false, progress=0, last=0, raf=null;
+  const SPEED=1.2; // 月/秒
+  function loop(ts){
+    if(!playing) return;
+    if(!last) last=ts;
+    const dt=(ts-last)/1000; last=ts;
+    progress=(progress+dt*SPEED)%12;
+    updateCursor(progress);
+    raf=requestAnimationFrame(loop);
+  }
+  const playBtn=document.getElementById('play');
+  playBtn.addEventListener('click',()=>{
+    playing=!playing;
+    if(playing){playBtn.textContent='⏸ 暂停';last=0;raf=requestAnimationFrame(loop);}
+    else{playBtn.textContent='▶ 播放';cancelAnimationFrame(raf);}
+  });
+  document.getElementById('restart').addEventListener('click',()=>{progress=0;updateCursor(0);});
+  document.getElementById('demo1').addEventListener('click',()=>{A.value=15;B.value=12;OM.value=0.524;drawStatic();updateCursor(progress);});
+  document.getElementById('demo2').addEventListener('click',()=>{A.value=6;B.value=15;OM.value=0.524;drawStatic();updateCursor(progress);});
+  document.getElementById('demo3').addEventListener('click',()=>{A.value=20;B.value=4;OM.value=0.524;drawStatic();updateCursor(progress);});
+  document.getElementById('demo4').addEventListener('click',()=>{A.value=7;B.value=22;OM.value=0.524;drawStatic();updateCursor(progress);});
+
+  drawStatic(); updateCursor(0);
+})();
+</script>
+</body>
+</html>

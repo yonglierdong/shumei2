@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>真实气温的傅里叶分解 · 杭州</title>
+<style>
+  :root{
+    --bg:#ffffff; --panel:#f6f6f4; --panel2:#efefec; --line:#e2e2dd;
+    --ink:#33322f; --ink2:#6b6a66; --accent:#c0392b; --cool:#2f6fb0;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,sans-serif;
+    line-height:1.6;padding:20px;}
+  .wrap{max-width:1120px;margin:0 auto;}
+  h1{font-size:22px;margin:0 0 4px;}
+  .sub{color:var(--ink2);font-size:13px;margin-bottom:14px;}
+  .eq{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:10px 14px;font-size:15px;margin-bottom:14px;}
+  .eq b{color:var(--accent);}
+  .grid{display:grid;grid-template-columns:1fr 380px;gap:16px;}
+  @media(max-width:960px){.grid{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;}
+  .card h3{margin:0 0 10px;font-size:14px;color:var(--ink2);font-weight:600;}
+  svg{display:block;width:100%;height:auto;}
+  .ctrls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:12px 0 4px;}
+  .ctrl{display:flex;flex-direction:column;gap:4px;min-width:210px;flex:1;}
+  .ctrl .row{display:flex;justify-content:space-between;font-size:13px;}
+  .ctrl .lab{color:var(--ink2);} .ctrl .val{font-weight:600;color:var(--accent);}
+  input[type=range]{width:100%;accent-color:var(--accent);}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;}
+  button{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 13px;
+    font-size:13px;cursor:pointer;color:var(--ink);}
+  button:hover{background:var(--panel2);}
+  button.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line);}
+  th:first-child,td:first-child{text-align:left;}
+  th{color:var(--ink2);font-weight:600;}
+  .bar{height:8px;background:var(--accent);border-radius:4px;display:inline-block;vertical-align:middle;}
+  .note{font-size:12.5px;color:var(--ink2);background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:12px 14px;margin-top:14px;}
+  .note b{color:var(--ink);}
+  .kpi{display:flex;gap:10px;margin-top:8px;}
+  .kpi div{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;text-align:center;}
+  .kpi .n{font-size:18px;font-weight:700;} .kpi .t{font-size:11px;color:var(--ink2);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>真实气温的傅里叶分解 <span style="font-size:14px;color:var(--ink2);">— 杭州 · 近10年逐日平均气温</span></h1>
+  <div class="sub" id="src">数据来源：Open-Meteo 历史再分析（2014–2023 逐日平均，按日序多年平均）· 365 个真实数据点</div>
+
+  <div class="eq">拟合模型：&nbsp; y(t) = <b>a₀</b> + Σ<sub>k=1..h</sub> <b>A<sub>k</sub></b>·cos(2π·k·t/365 − <b>φ<sub>k</sub></b>) &nbsp;&nbsp;<span style="color:var(--ink2);font-size:13px;">（h = 参与叠加的谐波数）</span></div>
+
+  <div class="ctrls">
+    <div class="ctrl">
+      <div class="row"><span class="lab">谐波项数 h（叠加多少条正弦）</span><span class="val" id="vh">3</span></div>
+      <input id="h" type="range" min="0" max="12" step="1" value="3">
+    </div>
+    <div class="ctrl">
+      <div class="row"><span class="lab">放大镜中心（第几天 / 月份）</span><span class="val" id="vc">7月1日</span></div>
+      <input id="c" type="range" min="0" max="364" step="1" value="181">
+    </div>
+  </div>
+  <div class="btns">
+    <button id="play">▶ 逐项叠加动画</button>
+    <button id="reset">重置</button>
+    <span style="width:8px;"></span>
+    <span class="lab" style="font-size:13px;color:var(--ink2);">放大窗宽：</span>
+    <button class="win" data-w="20">±10天</button>
+    <button class="win on" data-w="30">±15天</button>
+    <button class="win" data-w="60">±30天</button>
+    <span style="width:8px;"></span>
+    <label class="chk"><input type="checkbox" id="single" checked> 显示"单正弦(仅年波)"对比</label>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>全年：真实逐日气温（点）vs 傅里叶拟合（曲线）</h3>
+      <svg id="main" viewBox="0 0 720 380"></svg>
+      <div class="kpi">
+        <div><div class="n" id="kRmse">–</div><div class="t">全年 RMSE（℃）</div></div>
+        <div><div class="n" id="kH">3</div><div class="t">当前谐波数 h</div></div>
+        <div><div class="n" id="kLoc">–</div><div class="t">放大窗内 RMSE（℃）</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h3>🔍 局部放大：实测点 vs 拟合线（灰竖线=残差）</h3>
+        <svg id="zoom" viewBox="0 0 360 220"></svg>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3>用于合成的谐波曲线（各自基线，标注周期/振幅）</h3>
+        <svg id="comps" viewBox="0 0 360 300"></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <h3>各谐波系数与占比（振幅越大，对形状贡献越大）</h3>
+    <table id="tbl"><thead><tr><th>谐波 k</th><th>周期</th><th>振幅 A(℃)</th><th>占比</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+
+<script>
+const DATA = {"city": "杭州", "lat": 30.25, "lon": 120.16, "years": [2014, 2023], "N": 365, "a0": 17.4051, "daily": [4.6, 6.38, 7.66, 7.5, 8.28, 7.61, 6.43, 4.93, 4.42, 5.35, 5.43, 4.87, 5.36, 5.29, 5.27, 5.43, 5.1, 5.19, 5.46, 5.41, 5.93, 5.63, 5.11, 4.36, 4.91, 5.12, 4.84, 4.91, 4.77, 4.69, 5.63, 5.65, 5.69, 5.74, 5.26, 5.68, 5.96, 6.11, 4.88, 4.64, 5.38, 6.49, 7.98, 7.99, 8.14, 7.54, 6.92, 6.57, 6.56, 7.4, 7.65, 7.5, 7.73, 6.5, 7.67, 8.68, 8.47, 8.87, 10.43, 9.85, 8.64, 10.42, 11.56, 10.04, 9.18, 9.62, 9.53, 10.28, 10.54, 11.67, 12.82, 11.9, 11.96, 13.12, 12.81, 13.7, 13.75, 12.79, 12.22, 11.95, 11.59, 11.68, 11.79, 13.38, 14.12, 13.87, 14.23, 15.06, 14.55, 14.04, 15.21, 15.85, 15.01, 14.83, 14.7, 14.64, 14.0, 15.27, 15.8, 15.96, 15.89, 16.38, 15.72, 15.55, 16.23, 17.69, 18.3, 18.31, 18.27, 18.32, 18.18, 18.21, 17.97, 17.57, 18.37, 18.11, 17.63, 18.68, 18.97, 20.0, 20.58, 20.58, 20.83, 21.2, 20.13, 20.61, 19.99, 20.06, 19.54, 20.28, 20.75, 21.1, 21.05, 22.6, 22.79, 22.14, 21.67, 21.81, 21.29, 21.36, 21.26, 21.39, 21.25, 21.86, 23.13, 22.62, 23.68, 23.92, 23.9, 23.82, 23.42, 23.64, 23.97, 23.08, 23.05, 23.27, 24.04, 23.78, 24.12, 24.76, 24.75, 24.82, 24.27, 24.26, 25.13, 25.7, 25.1, 25.37, 25.27, 24.59, 24.16, 24.47, 24.63, 24.94, 25.34, 25.09, 25.86, 26.5, 26.66, 27.01, 26.53, 26.15, 26.57, 26.94, 26.8, 27.06, 27.58, 27.86, 27.62, 27.6, 27.85, 28.5, 29.52, 28.88, 28.96, 28.52, 27.85, 28.53, 28.57, 28.81, 29.03, 29.09, 29.27, 29.84, 28.88, 29.19, 29.48, 29.68, 30.01, 30.17, 29.79, 29.77, 29.25, 29.57, 29.21, 29.45, 30.2, 30.05, 29.65, 29.23, 28.81, 28.77, 29.21, 28.65, 29.05, 28.79, 28.73, 28.33, 28.32, 28.42, 28.92, 28.97, 28.44, 28.81, 28.82, 28.39, 28.1, 27.78, 27.68, 27.27, 26.24, 26.23, 26.18, 26.17, 26.09, 25.99, 26.45, 26.43, 26.13, 25.28, 25.1, 25.14, 25.21, 24.69, 24.71, 24.03, 23.86, 23.93, 24.16, 23.9, 23.66, 23.44, 22.83, 22.16, 22.6, 22.4, 22.64, 23.02, 23.47, 23.66, 23.28, 23.18, 23.14, 23.19, 23.43, 23.33, 22.09, 20.86, 20.16, 19.94, 19.76, 19.93, 19.76, 18.76, 18.55, 18.62, 18.86, 18.44, 18.1, 17.75, 17.45, 17.31, 17.5, 17.66, 17.64, 17.68, 17.52, 17.98, 18.77, 17.36, 16.95, 16.79, 15.98, 16.32, 16.0, 15.59, 15.6, 15.72, 16.58, 16.99, 16.49, 13.3, 12.92, 14.0, 14.34, 14.36, 13.83, 13.29, 13.78, 14.54, 15.04, 13.79, 13.31, 13.46, 14.29, 13.32, 12.17, 11.3, 10.48, 10.56, 10.24, 11.03, 11.46, 9.71, 8.43, 7.8, 8.37, 7.9, 7.43, 7.1, 7.31, 7.49, 8.86, 9.62, 8.53, 7.08, 7.16, 6.81, 7.0, 6.17, 4.19, 3.88, 5.28, 5.93, 6.11, 6.08, 6.35, 6.89, 5.84, 5.98, 5.45, 5.24, 5.92, 5.42, 3.67], "harm": [{"k": 0, "A": 17.4051, "phase": 0.0}, {"k": 1, "A": 11.4482, "phase": -2.794972}, {"k": 2, "A": 1.03103, "phase": 2.812132}, {"k": 3, "A": 0.60793, "phase": -1.8231}, {"k": 4, "A": 0.40379, "phase": 2.284288}, {"k": 5, "A": 0.21245, "phase": 0.326918}, {"k": 6, "A": 0.34169, "phase": 1.417904}, {"k": 7, "A": 0.30722, "phase": 0.930233}, {"k": 8, "A": 0.15607, "phase": 0.280369}, {"k": 9, "A": 0.19245, "phase": -0.986136}, {"k": 10, "A": 0.11081, "phase": 1.775385}, {"k": 11, "A": 0.11052, "phase": 0.83493}, {"k": 12, "A": 0.09873, "phase": -0.042025}, {"k": 13, "A": 0.15969, "phase": -2.645477}, {"k": 14, "A": 0.12904, "phase": 2.421285}, {"k": 15, "A": 0.14075, "phase": 1.48386}, {"k": 16, "A": 0.23336, "phase": 0.458417}, {"k": 17, "A": 0.17387, "phase": -0.422456}, {"k": 18, "A": 0.07008, "phase": 1.893667}, {"k": 19, "A": 0.06776, "phase": -0.11279}, {"k": 20, "A": 0.17653, "phase": -0.615011}, {"k": 21, "A": 0.08606, "phase": 2.486527}, {"k": 22, "A": 0.13917, "phase": 2.78565}, {"k": 23, "A": 0.15085, "phase": -2.849999}, {"k": 24, "A": 0.14962, "phase": -0.97863}], "rmse": [8.1889, 1.2356, 0.9976, 0.9003, 0.8538, 0.8405, 0.805, 0.7751, 0.7672, 0.7551, 0.751, 0.7469, 0.7436], "monthTicks": [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]};
+const N=DATA.N, a0=DATA.a0, daily=DATA.daily, harm=DATA.harm, ticks=DATA.monthTicks;
+const monthName=["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"];
+const SVGNS="http://www.w3.org/2000/svg";
+function el(t,a){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function clr(svg){while(svg.firstChild)svg.removeChild(svg.firstChild);}
+
+// temperature -> color (cold blue -> warm red)
+function tcol(t){const lo=2,hi=32;let r=(t-lo)/(hi-lo);r=Math.max(0,Math.min(1,r));
+  const hue=210-210*r; return `hsl(${hue},70%,48%)`;}
+
+function comp(n,k){const H=harm[k];return H.A*Math.cos(2*Math.PI*k*n/N - H.phase);}
+function recon(n,h){let v=a0;for(let k=1;k<=h;k++)v+=comp(n,k);return v;}
+function rmseGlobal(h){let s=0;for(let n=0;n<N;n++){const d=recon(n,h)-daily[n];s+=d*d;}return Math.sqrt(s/N);}
+
+// ---------- main chart ----------
+const M={x0:52,y0:20,x1:704,y1:330};
+const tLo=0,tHi=34;
+function Xn(n){return M.x0+n/(N-1)*(M.x1-M.x0);}
+function Yt(t){return M.y1-(t-tLo)/(tHi-tLo)*(M.y1-M.y0);}
+
+let hVal=3, cVal=181, winHalf=15, showSingle=true;
+
+function drawMain(){
+  const svg=document.getElementById('main');clr(svg);
+  // grid + y labels
+  for(let t=0;t<=tHi;t+=5){const y=Yt(t);
+    svg.appendChild(el('line',{x1:M.x0,y1:y,x2:M.x1,y2:y,stroke:'#ececE7','stroke-width':1}));
+    const tx=el('text',{x:M.x0-8,y:y+4,'text-anchor':'end','font-size':11,fill:'#9a9a95'});tx.textContent=t+'℃';svg.appendChild(tx);}
+  // month ticks
+  ticks.forEach((d,i)=>{const x=Xn(d);
+    svg.appendChild(el('line',{x1:x,y1:M.y0,x2:x,y2:M.y1,stroke:'#f0f0ec','stroke-width':1}));
+    const tx=el('text',{x:x,y:M.y1+16,'text-anchor':'middle','font-size':11,fill:'#9a9a95'});tx.textContent=monthName[i];svg.appendChild(tx);});
+
+  // real daily points (light dots)
+  for(let n=0;n<N;n+=1){
+    svg.appendChild(el('circle',{cx:Xn(n),cy:Yt(daily[n]),r:1.5,fill:tcol(daily[n]),opacity:0.42}));
+  }
+  // single-sine (h=1) dashed reference
+  if(showSingle){
+    let dd='';for(let n=0;n<N;n++){const y=Yt(recon(n,1));dd+=(n?'L':'M')+Xn(n).toFixed(1)+' '+y.toFixed(1);}
+    svg.appendChild(el('path',{d:dd,fill:'none',stroke:'#b9b6ae','stroke-width':1.6,'stroke-dasharray':'5 4'}));
+  }
+  // fourier reconstruction (temperature-colored segments)
+  let px=Xn(0),py=Yt(recon(0,hVal));
+  for(let n=1;n<N;n++){const cx=Xn(n),cy=Yt(recon(n,hVal));const tm=recon(n,hVal);
+    svg.appendChild(el('line',{x1:px,y1:py,x2:cx,y2:cy,stroke:tcol(tm),'stroke-width':2.6,'stroke-linecap':'round'}));
+    px=cx;py=cy;}
+  // mean line
+  const ym=Yt(a0);svg.appendChild(el('line',{x1:M.x0,y1:ym,x2:M.x1,y2:ym,stroke:'#c0392b','stroke-width':1,'stroke-dasharray':'2 4',opacity:0.6}));
+  const ml=el('text',{x:M.x1-2,y:ym-5,'text-anchor':'end','font-size':11,fill:'#c0392b'});ml.textContent='a₀(年均) '+a0.toFixed(1)+'℃';svg.appendChild(ml);
+
+  // zoom window rectangle
+  const lo=Math.max(0,cVal-winHalf), hi=Math.min(N-1,cVal+winHalf);
+  svg.appendChild(el('rect',{x:Xn(lo),y:M.y0,width:Xn(hi)-Xn(lo),height:M.y1-M.y0,
+    fill:'#2f6fb0',opacity:0.10,stroke:'#2f6fb0','stroke-width':1,'stroke-dasharray':'4 3'}));
+}
+
+// ---------- zoom panel ----------
+const Z={x0:44,y0:14,x1:348,y1:186};
+function drawZoom(){
+  const svg=document.getElementById('zoom');clr(svg);
+  const lo=Math.max(0,cVal-winHalf), hi=Math.min(N-1,cVal+winHalf);
+  let mn=1e9,mx=-1e9;
+  for(let n=lo;n<=hi;n++){mn=Math.min(mn,daily[n],recon(n,hVal));mx=Math.max(mx,daily[n],recon(n,hVal));}
+  const pad=(mx-mn)*0.18+0.3;mn-=pad;mx+=pad;
+  const Xz=n=>Z.x0+(n-lo)/(hi-lo)*(Z.x1-Z.x0);
+  const Yz=t=>Z.y1-(t-mn)/(mx-mn)*(Z.y1-Z.y0);
+  // y grid
+  for(let g=0;g<=4;g++){const t=mn+(mx-mn)*g/4;const y=Yz(t);
+    svg.appendChild(el('line',{x1:Z.x0,y1:y,x2:Z.x1,y2:y,stroke:'#ececE7','stroke-width':1}));
+    const tx=el('text',{x:Z.x0-6,y:y+4,'text-anchor':'end','font-size':10,fill:'#9a9a95'});tx.textContent=t.toFixed(1);svg.appendChild(tx);}
+  // x labels (a few days)
+  for(let n=lo;n<=hi;n+=Math.max(1,Math.round((hi-lo)/5))){
+    const x=Xz(n);const m=ticks.findIndex((d,i)=>n< (ticks[i+1]??N));
+    const md=n-ticks[m]+1;
+    const tx=el('text',{x:x,y:Z.y1+15,'text-anchor':'middle','font-size':9.5,fill:'#9a9a95'});tx.textContent=(m+1)+'/'+md;svg.appendChild(tx);}
+  // residual sticks + fitted line + real dots
+  let dd='';
+  for(let n=lo;n<=hi;n++){
+    const xf=Xz(n), yf=Yz(recon(n,hVal)), yr=Yz(daily[n]);
+    svg.appendChild(el('line',{x1:xf,y1:yf,x2:xf,y2:yr,stroke:'#b0b0aa','stroke-width':1}));
+    dd+=(n===lo?'M':'L')+xf.toFixed(1)+' '+yf.toFixed(1);
+  }
+  svg.appendChild(el('path',{d:dd,fill:'none',stroke:'#33322f','stroke-width':2}));
+  for(let n=lo;n<=hi;n++){svg.appendChild(el('circle',{cx:Xz(n),cy:Yz(daily[n]),r:2.6,fill:tcol(daily[n])}));}
+  // legend
+  const lg=el('text',{x:Z.x0,y:Z.y1+30,'font-size':10.5,fill:'#6b6a66'});lg.textContent='● 实测逐日   —— 拟合(h='+hVal+')   | 残差';svg.appendChild(lg);
+  // local rmse
+  let s=0,cnt=0;for(let n=lo;n<=hi;n++){const d=recon(n,hVal)-daily[n];s+=d*d;cnt++;}
+  document.getElementById('kLoc').textContent=Math.sqrt(s/cnt).toFixed(3);
+}
+
+// ---------- components panel ----------
+function drawComps(){
+  const svg=document.getElementById('comps');clr(svg);
+  const x0=8,x1=352,top=8,laneH=44,gap=6;
+  const show=Math.max(1,hVal);
+  const total=show;
+  for(let k=1;k<=show;k++){
+    const yBase=top+(k-1)*(laneH+gap)+laneH/2;
+    // baseline
+    svg.appendChild(el('line',{x1:x0+70,y1:yBase,x2:x1,y2:yBase,stroke:'#e2e2dd','stroke-width':1}));
+    // per-lane normalized amplitude
+    const A=harm[k].A; const amp=laneH*0.42;
+    let dd='';
+    for(let n=0;n<N;n++){
+      const val=comp(n,k)/A; // normalized -1..1
+      const x=x0+70+(n/(N-1))*(x1-(x0+70));
+      const y=yBase-val*amp;
+      dd+=(n?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+    }
+    const col=`hsl(${200-(k-1)*22},60%,48%)`;
+    svg.appendChild(el('path',{d:dd,fill:'none',stroke:col,'stroke-width':1.8}));
+    // label
+    const period=(N/k);
+    const t1=el('text',{x:x0,y:yBase-4,'font-size':11,fill:'#33322f','font-weight':'600'});t1.textContent='k='+k;svg.appendChild(t1);
+    const t2=el('text',{x:x0,y:yBase+10,'font-size':9.5,fill:'#9a9a95'});t2.textContent='T≈'+(period/30.44).toFixed(1)+'月';svg.appendChild(t2);
+    const t3=el('text',{x:x1,y:yBase-amp-2,'text-anchor':'end','font-size':10,fill:col});t3.textContent='A='+A.toFixed(2)+'℃';svg.appendChild(t3);
+  }
+  const need=top+show*(laneH+gap)+16;
+  svg.setAttribute('viewBox','0 0 360 '+Math.max(120,need));
+  const hint=el('text',{x:8,y:need-2,'font-size':9.5,fill:'#b0b0aa'});
+  hint.textContent='※ 各条已按自身振幅归一化以便观察形状；真实振幅见右上角 A 值';svg.appendChild(hint);
+}
+
+// ---------- table ----------
+function drawTbl(){
+  const tb=document.querySelector('#tbl tbody');tb.innerHTML='';
+  const maxA=harm[1].A;
+  for(let k=1;k<=12;k++){
+    const A=harm[k].A, period=N/k;
+    const tr=document.createElement('tr');
+    const active=k<=hVal;
+    tr.style.opacity=active?1:0.4;
+    tr.innerHTML=`<td>k=${k}${k===1?'（年波）':k===2?'（半年）':''}</td>`+
+      `<td>${(period/30.44).toFixed(1)}月</td>`+
+      `<td>${A.toFixed(3)}</td>`+
+      `<td><span class="bar" style="width:${Math.max(2,A/maxA*90)}px"></span></td>`;
+    tb.appendChild(tr);
+  }
+}
+
+function updateNote(){
+  document.getElementById('note').innerHTML=
+    '<b>怎么读这张图：</b>底色圆点是杭州近10年真实逐日平均气温，彩色曲线是"叠加前 h 条正弦"的傅里叶拟合。'+
+    '<br>① <b>年波 k=1（A≈'+harm[1].A.toFixed(1)+'℃）一柱擎天</b>——就是最初那条单正弦（灰色虚线），抓住了冬冷夏热的主旋律；'+
+    '② <b>半年波 k=2（A≈'+harm[2].A.toFixed(2)+'℃）</b>是最主要的"非正弦修正"，让春季回暖快、秋季降温慢的不对称显现；'+
+    '③ 再往后 k=3..12 振幅都很小，主要在拟合<b>梅雨平台、伏旱、秋老虎</b>等短期气候特征。'+
+    '<br>拖「谐波项数 h」看曲线如何一步步贴近真实点；拖「放大镜中心」在右上角局部窗口里逐日核对实测与拟合的差（灰竖线=残差）。'+
+    '<b>注意：</b>用逐日真实数据时，RMSE 不会归零——残差里藏着傅里叶用有限条正弦也难以完全描述的真实天气涨落。';
+}
+
+// ---------- redraw ----------
+function redraw(){
+  document.getElementById('vh').textContent=hVal;
+  document.getElementById('kH').textContent=hVal;
+  document.getElementById('vc').textContent=(()=>{const m=ticks.findIndex((d,i)=>cVal<(ticks[i+1]??N));return (m+1)+'月'+(cVal-ticks[m]+1)+'日';})();
+  document.getElementById('kRmse').textContent=rmseGlobal(hVal).toFixed(3);
+  drawMain();drawZoom();drawComps();drawTbl();
+}
+
+// ---------- events ----------
+document.getElementById('h').addEventListener('input',e=>{hVal=+e.target.value;redraw();});
+document.getElementById('c').addEventListener('input',e=>{cVal=+e.target.value;redraw();});
+document.getElementById('single').addEventListener('change',e=>{showSingle=e.target.checked;drawMain();});
+document.querySelectorAll('.win').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.win').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  winHalf=(+b.dataset.w)/2;redraw();}));
+// drag zoom center on main chart
+const mainSvg=document.getElementById('main');let dragging=false;
+function setCenterFromEvent(ev){
+  const r=mainSvg.getBoundingClientRect();
+  const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+  const vx=px/r.width*720; // viewBox width
+  let n=Math.round((vx-M.x0)/(M.x1-M.x0)*(N-1));
+  n=Math.max(0,Math.min(N-1,n));cVal=n;document.getElementById('c').value=n;redraw();
+}
+mainSvg.addEventListener('mousedown',e=>{dragging=true;setCenterFromEvent(e);});
+window.addEventListener('mousemove',e=>{if(dragging)setCenterFromEvent(e);});
+window.addEventListener('mouseup',()=>dragging=false);
+mainSvg.addEventListener('touchstart',e=>{setCenterFromEvent(e);},{passive:true});
+mainSvg.addEventListener('touchmove',e=>{setCenterFromEvent(e);},{passive:true});
+
+let anim=null;
+document.getElementById('play').addEventListener('click',function(){
+  if(anim){clearInterval(anim);anim=null;this.classList.remove('on');this.textContent='▶ 逐项叠加动画';return;}
+  this.classList.add('on');this.textContent='⏸ 暂停';let k=0;const btn=this;
+  hVal=0;document.getElementById('h').value=0;redraw();
+  anim=setInterval(()=>{k++;if(k>12){clearInterval(anim);anim=null;btn.classList.remove('on');btn.textContent='▶ 逐项叠加动画';return;}
+    hVal=k;document.getElementById('h').value=k;redraw();},700);
+});
+document.getElementById('reset').addEventListener('click',()=>{
+  if(anim){clearInterval(anim);anim=null;}
+  const p=document.getElementById('play');p.classList.remove('on');p.textContent='▶ 逐项叠加动画';
+  hVal=3;cVal=181;winHalf=15;showSingle=true;
+  document.getElementById('h').value=3;document.getElementById('c').value=181;document.getElementById('single').checked=true;
+  document.querySelectorAll('.win').forEach(x=>x.classList.remove('on'));
+  document.querySelector('.win[data-w="30"]').classList.add('on');
+  redraw();
+});
+
+updateNote();redraw();
+</script>
+</body>
+</html>
