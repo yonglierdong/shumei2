@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>四季气温正弦曲线（冷暖着色）</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-2:#f5f6f8; --border:#d8dade; --border-2:#bcbfc4;
+    --text:#1c1d1f; --text-2:#5f6166; --text-3:#9a9ca1; --accent:#185fa5;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:32px 20px; background:var(--bg-2);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text); display:flex; justify-content:center;
+  }
+  .wrap{width:100%; max-width:720px; background:var(--bg); border:1px solid var(--border); border-radius:16px; padding:24px 28px;}
+  h1{font-size:18px; font-weight:600; margin:0 0 4px;}
+  .sub{font-size:13px; color:var(--text-2); margin:0 0 16px; line-height:1.6;}
+  .eq{font-family:"SF Mono",Consolas,Menlo,monospace; font-size:15px; color:var(--accent); background:#e6f1fb; padding:6px 12px; border-radius:8px; display:inline-block;}
+  svg{width:100%; border:1px solid var(--border); border-radius:12px; background:var(--bg); display:block;}
+
+  .legend{display:flex; align-items:center; gap:10px; margin-top:14px; font-size:13px; color:var(--text-2);}
+  .bar{height:12px; width:200px; border-radius:6px; background:linear-gradient(90deg,#2c6fbb,#7fb3e6,#9fd17a,#f2d27a,#ef8a4b,#d1432d);}
+
+  .grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px; margin-top:18px;}
+  .ctrl .row{display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;}
+  .ctrl .row .val{font-weight:600;}
+  .ctrl .lab{color:var(--text-2);}
+  input[type=range]{width:100%; accent-color:var(--accent); cursor:pointer;}
+
+  .btns{display:flex; gap:10px; margin-top:18px;}
+  button{font:inherit; font-size:13px; padding:8px 16px; border:1px solid var(--border-2); background:var(--bg); color:var(--text); border-radius:8px; cursor:pointer;}
+  button:hover{background:var(--bg-2);}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent);}
+
+  .stats{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:18px;}
+  .stat{background:var(--bg-2); border-radius:8px; padding:14px;}
+  .stat .k{font-size:13px; color:var(--text-2);}
+  .stat .v{font-size:24px; font-weight:600; margin-top:4px;}
+  .foot{font-size:12px; color:var(--text-3); margin-top:18px; line-height:1.7;}
+  .foot b{color:var(--text-2); font-weight:600;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>四季气温的正弦曲线 · 冷暖着色</h1>
+  <p class="sub">曲线颜色随气温变化：<b style="color:#2c6fbb">蓝=冷</b> · <b style="color:#d1432d">红=暖</b>。背景带标注春/夏/秋/冬。拖动滑块改变 b（整体冷暖）与 A（冬夏反差），观察曲线与颜色如何变化。</p>
+
+  <div class="eq" id="eq">15 + 15·sin(…) — 年平均气温 15℃，振幅 15℃</div>
+
+  <svg id="plot" viewBox="0 0 680 400" aria-label="四季气温正弦曲线"></svg>
+
+  <div class="legend">
+    <span>气温：冷</span><span class="bar"></span><span>暖</span>
+    <span style="margin-left:auto;">b = 年平均气温（中轴线）　A = 季节摆动幅度</span>
+  </div>
+
+  <div class="grid">
+    <div class="ctrl">
+      <div class="row"><span class="lab">b · 年平均气温（整体冷暖）</span><span class="val" id="vB">15℃</span></div>
+      <input id="B" type="range" min="-5" max="30" step="0.5" value="15">
+    </div>
+    <div class="ctrl">
+      <div class="row"><span class="lab">A · 季节摆动幅度（冬夏反差）</span><span class="val" id="vA">15℃</span></div>
+      <input id="A" type="range" min="0" max="25" step="0.5" value="15">
+    </div>
+  </div>
+
+  <div class="btns">
+    <button id="reset">重置（温和四季）</button>
+    <button id="demo1">示例：北京（冬冷夏热）</button>
+    <button id="demo2">示例：昆明（四季如春）</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">夏季最高 ≈ b+A</div><div class="v" id="mMax">30℃</div></div>
+    <div class="stat"><div class="k">冬季最低 ≈ b−A</div><div class="v" id="mMin">0℃</div></div>
+    <div class="stat"><div class="k">年均气温 b</div><div class="v" id="mB">15℃</div></div>
+  </div>
+
+  <p class="foot">
+    <b>怎么读这张图：</b>把一年气温画成正弦曲线。<b>b</b> 是红色虚线（中轴线），代表全年平均温度——它决定这地方整体偏暖（如南方）还是偏冷（如北方）。<b>A</b> 是中轴线到峰谷的距离——它决定冬夏反差：A 大则冬冷夏热（大陆性气候），A 小则全年温和（海洋性气候）。曲线颜色直接对应气温冷暖。<br>
+    注：本图固定"一年一个周期"，最热在 7 月附近，对应真实四季节奏；只让 b、A 可调，不同城市只是平移或改振幅。
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg=document.getElementById('plot');
+  const NS='http://www.w3.org/2000/svg';
+  const W=680,H=400, mL=52,mR=16,mT=46,mB=44;
+  const x0=mL,x1=W-mR,y0=mT,y1=H-mB;
+  const tLo=-10,tHi=40, cLo=-10,cHi=40;
+  const omega=Math.PI/6, phi=Math.PI/2-omega*6.5;
+  const monthW=(x1-x0)/12, sy=(y1-y0)/(tHi-tLo);
+  function X(m){return x0+m*monthW;}
+  function Y(t){return y0+(tHi-t)*sy;}
+  function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+
+  // 气温 -> 冷暖色 (蓝冷 -> 红暖)
+  function tempColor(t){
+    const c=Math.max(cLo,Math.min(cHi,t));
+    const f=(c-cLo)/(cHi-cLo);
+    const hue=220-f*210; // 220蓝 -> 10红
+    return 'hsl('+hue.toFixed(0)+',65%,50%)';
+  }
+
+  // 季节背景带 (北半球气象划分)
+  const seasons=[
+    {name:'冬',s:0,e:2,  col:'#9ec8f0'},
+    {name:'春',s:2,e:5,  col:'#bfe3a8'},
+    {name:'夏',s:5,e:8,  col:'#f3c0a0'},
+    {name:'秋',s:8,e:11, col:'#f0dca0'},
+    {name:'冬',s:11,e:12,col:'#9ec8f0'}
+  ];
+  seasons.forEach(s=>{
+    svg.appendChild(el('rect',{x:X(s.s),y:y0,width:X(s.e)-X(s.s),height:y1-y0,fill:s.col,opacity:0.16}));
+    const cx=(X(s.s)+X(s.e))/2;
+    const lab=el('text',{x:cx,y:y0+18,fill:'#5f6166','font-size':13,'font-weight':'500','text-anchor':'middle'});
+    lab.textContent=s.name;svg.appendChild(lab);
+  });
+
+  // 温度网格与刻度
+  for(let t=tLo;t<=tHi;t+=10){
+    svg.appendChild(el('line',{x1:x0,y1:Y(t),x2:x1,y2:Y(t),stroke:'#ececef','stroke-width':0.5}));
+    const lab=el('text',{x:x0-8,y:Y(t)+4,fill:'#9a9ca1','font-size':11,'text-anchor':'end'});lab.textContent=t+'℃';svg.appendChild(lab);
+  }
+  const months=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  for(let m=0;m<12;m++){const lab=el('text',{x:X(m)+monthW/2,y:y1+18,fill:'#9a9ca1','font-size':11,'text-anchor':'middle'});lab.textContent=months[m];svg.appendChild(lab);}
+  svg.appendChild(el('line',{x1:x0,y1:y1,x2:x1,y2:y1,stroke:'#b5b8bd','stroke-width':1}));
+
+  // 动态层
+  const midLine=el('line',{stroke:'#a32d2d','stroke-width':1.2,'stroke-dasharray':'5 4'});svg.appendChild(midLine);
+  const midLab=el('text',{fill:'#a32d2d','font-size':12,'text-anchor':'end','font-weight':'500'});svg.appendChild(midLab);
+  const curveG=el('g',{});svg.appendChild(curveG);
+  const aLine=el('line',{stroke:'#5f5e5a','stroke-width':1.3,opacity:0.85,'marker-start':'url(#arr)','marker-end':'url(#arr)'});svg.appendChild(aLine);
+  const aLab=el('text',{fill:'#5f5e5a','font-size':12,'font-weight':'500'});svg.appendChild(aLab);
+
+  const defs=el('defs',{});defs.innerHTML='<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5f5e5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>';
+  svg.appendChild(defs);
+
+  const A=document.getElementById('A'),B=document.getElementById('B');
+  function draw(){
+    const a=+A.value,b=+B.value;
+    // 中轴线
+    const yMid=Y(b);
+    midLine.setAttribute('x1',x0);midLine.setAttribute('x2',x1);
+    midLine.setAttribute('y1',yMid);midLine.setAttribute('y2',yMid);
+    midLab.setAttribute('x',x1-4);midLab.setAttribute('y',yMid-8);midLab.textContent='b = 年平均气温 '+b+'℃';
+    // 曲线着色分段
+    curveG.innerHTML='';
+    let prevX=x0, prevY=Y(b+a*Math.sin(omega*0+phi));
+    for(let px=x0+2;px<=x1;px+=2){
+      const m=(px-x0)/monthW, t=b+a*Math.sin(omega*m+phi), yy=Y(t);
+      const seg=el('line',{x1:prevX,y1:prevY,x2:px,y2:yy,stroke:tempColor(t),'stroke-width':3.2,'stroke-linecap':'round'});
+      curveG.appendChild(seg); prevX=px; prevY=yy;
+    }
+    // 振幅箭头 (峰值在 m=6.5)
+    const xp=X(6.5), yTop=Y(b+a);
+    aLine.setAttribute('x1',xp);aLine.setAttribute('y1',yMid);
+    aLine.setAttribute('x2',xp);aLine.setAttribute('y2',yTop);
+    aLab.setAttribute('x',xp+6);aLab.setAttribute('y',(yMid+yTop)/2+4);aLab.textContent='A = '+a+'℃';
+    // 文本
+    document.getElementById('vA').textContent=a+'℃';
+    document.getElementById('vB').textContent=b+'℃';
+    document.getElementById('mMax').textContent=(b+a)+'℃';
+    document.getElementById('mMin').textContent=(b-a)+'℃';
+    document.getElementById('mB').textContent=b+'℃';
+    document.getElementById('eq').textContent=b+' + '+a+'·sin(…) — 年平均气温 '+b+'℃，振幅 '+a+'℃';
+  }
+  [A,B].forEach(s=>s.addEventListener('input',draw));
+  document.getElementById('reset').addEventListener('click',()=>{A.value=15;B.value=15;draw();});
+  document.getElementById('demo1').addEventListener('click',()=>{A.value=22;B.value=12;draw();});   // 北京式：冬冷夏热
+  document.getElementById('demo2').addEventListener('click',()=>{A.value=6;B.value=15;draw();});    // 昆明式：四季如春
+  draw();
+})();
+</script>
+</body>
+</html>
